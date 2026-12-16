@@ -45,6 +45,21 @@ Use `just` from the repo root. `just --list` shows everything.
 - Keep changes small and focused. No speculative abstractions, no commented-out
   code, no comments that restate the code.
 
+## Issue workflow
+
+The project coordinator triages issues; role agents in `.claude/agents/` work
+them. Roles: `researcher` (`research`), `data-scientist` (`data`, `model`,
+`evaluation`), `frontend` (`frontend`), `api` (`api`).
+
+1. Take the oldest open issue that has `ready` and your role's label, in the
+   current milestone first. None? Stop and report that.
+2. Swap `ready` for `in-progress` and comment that you started.
+3. Work on a branch named `claude/<issue number>-<short-slug>`. One issue per run.
+4. Finish with a PR that says `Closes #<number>`, or for research, the answer as
+   an issue comment. Then remove `in-progress`.
+5. Stuck or the issue is unclear: add `blocked`, comment what you need, stop.
+6. Never merge, and never push to `main`. The coordinator reviews and merges.
+
 ## Definition of done
 
 - `just test` passes and lint is clean.
