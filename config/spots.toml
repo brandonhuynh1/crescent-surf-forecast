@@ -1,0 +1,11 @@
+# Control plane: per-spot rules. Directions are degrees true, "coming from".
+# Thresholds are starting guesses; tune them as you learn what works.
+
+[spots.crescent]
+name = "Crescent Beach"
+outer_station = "46087"       # Neah Bay, Strait entrance
+inner_station = "46267"       # Angeles Point (CDIP 248), inside the Strait
+swell_dir_min_deg = 270.0
+swell_dir_max_deg = 315.0     # guess: too far north is shadowed by Vancouver Island
+min_period_s = 12.0
+min_inner_height_m = 0.5      # about 1.6 ft of swell inside the Strait

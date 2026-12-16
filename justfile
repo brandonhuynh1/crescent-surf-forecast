@@ -8,6 +8,10 @@ test:
     if [ -f Cargo.toml ]; then cargo test --all; fi
     if [ -d research/src ]; then cd research && uv run pytest -q; fi
 
+# Go / maybe / no call for a spot from the live buoys
+check spot="crescent":
+    cargo run -q -p surf -- check --spot {{spot}}
+
 # Format and lint
 lint:
     if [ -f Cargo.toml ]; then cargo fmt --all --check && cargo clippy --all-targets -- -D warnings; fi
