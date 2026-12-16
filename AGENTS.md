@@ -8,8 +8,10 @@ swell at 46267, and does the 270° rule hold?
 
 ## Scope
 
-- Work only on the current milestone. New ideas go in the parking lot in the
-  research doc, not into code.
+- Work only on the current milestone. New ideas become GitHub issues labelled
+  `parking-lot` with no milestone, not code.
+- Track all tasks in GitHub Issues, not in docs or TODO files. Split unclear
+  research into small `research` issues that each answer one question.
 - Milestones: v0.1 archive data, v0.2 answer the question with a baseline model,
   v0.3 ship an hourly forecast with a scorecard.
 
