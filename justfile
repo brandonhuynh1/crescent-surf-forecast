@@ -12,6 +12,10 @@ test:
 check spot="crescent":
     cargo run -q -p surf -- check --spot {{spot}}
 
+# Download raw files for every configured station into data/raw
+archive:
+    cargo run -q -p surf -- archive
+
 # Format and lint
 lint:
     if [ -f Cargo.toml ]; then cargo fmt --all --check && cargo clippy --all-targets -- -D warnings; fi
