@@ -28,6 +28,9 @@ mise install     # Rust, Python, Node, uv, pnpm, just
 just --list      # every project command
 ```
 
+Or open the repo in GitHub Codespaces (or a VS Code dev container): `.devcontainer/`
+installs the same versions, so `just test` works as soon as it opens.
+
 ## Status
 
 Pre-MVP. See `AGENTS.md` for scope and rules.
