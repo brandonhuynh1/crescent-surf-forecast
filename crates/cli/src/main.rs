@@ -1,9 +1,11 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use clap::{Parser, Subcommand};
 use serde::Deserialize;
 use surf_core::{evaluate, Call, SpotRules, Verdict};
+use surf_sources::archive::{Archive, Outcome};
+use surf_sources::ndbc;
 
 #[derive(Parser)]
 #[command(name = "surf", about = "Strait of Juan de Fuca surf checks")]
@@ -28,6 +30,12 @@ enum Cmd {
         /// Also notify on Maybe, not just Go.
         #[arg(long)]
         notify_maybe: bool,
+    },
+    /// Download raw files for every configured station into the archive.
+    Archive {
+        /// Archive directory.
+        #[arg(long, default_value = "data/raw")]
+        out: String,
     },
 }
 
@@ -67,6 +75,35 @@ fn main() -> Result<()> {
                 send_ntfy(&title(rules, verdict.call), &message)?;
             }
         }
+        Cmd::Archive { out } => archive(&config, &out)?,
+    }
+    Ok(())
+}
+
+fn archive(config: &Config, out: &str) -> Result<()> {
+    let stations: BTreeSet<&str> = config
+        .spots
+        .values()
+        .flat_map(|s| [s.outer_station.as_str(), s.inner_station.as_str()])
+        .collect();
+    let mut archive = Archive::open(out)?;
+    let mut failed = 0;
+    for station in stations {
+        let name = format!("{station}.spec");
+        let url = ndbc::spec_url(station);
+        match ndbc::fetch_raw(station)
+            .and_then(|bytes| archive.store("ndbc", station, &name, &url, &bytes))
+        {
+            Ok(Outcome::Saved(path)) => println!("saved {}", path.display()),
+            Ok(Outcome::Skipped) => println!("skipped {station}: already archived"),
+            Err(e) => {
+                eprintln!("{station}: {e:#}");
+                failed += 1;
+            }
+        }
+    }
+    if failed > 0 {
+        bail!("{failed} station(s) failed");
     }
     Ok(())
 }

@@ -4,20 +4,36 @@
 //! Missing values are written as `MM`. Columns are looked up by name so a
 //! column reorder upstream fails loudly instead of silently misreading.
 
+use std::io::Read;
+
 use anyhow::{anyhow, bail, Context, Result};
 use surf_core::{compass_to_deg, SwellReading};
 
 const BASE_URL: &str = "https://www.ndbc.noaa.gov/data/realtime2";
 
-/// Downloads and parses the latest swell reading for a station.
-pub fn fetch_latest(station: &str) -> Result<SwellReading> {
-    let url = format!("{BASE_URL}/{station}.spec");
-    let body = ureq::get(&url)
+/// URL of a station's realtime `.spec` file.
+pub fn spec_url(station: &str) -> String {
+    format!("{BASE_URL}/{station}.spec")
+}
+
+/// Downloads a station's `.spec` file as raw bytes.
+pub fn fetch_raw(station: &str) -> Result<Vec<u8>> {
+    let url = spec_url(station);
+    let mut bytes = Vec::new();
+    ureq::get(&url)
         .timeout(std::time::Duration::from_secs(30))
         .call()
         .with_context(|| format!("fetching {url}"))?
-        .into_string()
+        .into_reader()
+        .read_to_end(&mut bytes)
         .with_context(|| format!("reading {url}"))?;
+    Ok(bytes)
+}
+
+/// Downloads and parses the latest swell reading for a station.
+pub fn fetch_latest(station: &str) -> Result<SwellReading> {
+    let body = String::from_utf8(fetch_raw(station)?)
+        .with_context(|| format!("{station}: .spec file is not UTF-8"))?;
     parse_latest(station, &body)
 }
 
