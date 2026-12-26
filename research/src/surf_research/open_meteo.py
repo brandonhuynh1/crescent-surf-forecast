@@ -13,14 +13,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 import urllib.error
 import urllib.parse
+import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
 
-from surf_research.ndbc_history import Fetcher, archive, http_fetch
+from surf_research.ndbc_history import Fetcher, archive
 
 ENDPOINT = "https://marine-api.open-meteo.com/v1/marine"
 SOURCE = "open-meteo"
@@ -53,12 +55,25 @@ def request_url(lat: float, lon: float, start: str, end: str, model: str) -> str
     return f"{ENDPOINT}?{urllib.parse.urlencode(query)}"
 
 
-def fetch_json(url: str) -> bytes | None:
-    """Like http_fetch, but surfaces the API's error reason on a bad request."""
-    try:
-        return http_fetch(url)
-    except urllib.error.HTTPError as err:
-        raise RuntimeError(f"{err.code} from Open-Meteo: {err.read()[:300]!r}") from err
+def fetch_json(url: str, attempts: int = 4, timeout: int = 180) -> bytes | None:
+    """GET with retries on timeouts and rate limits; surfaces the API's reason on a bad request."""
+    request = urllib.request.Request(url, headers={"User-Agent": "crescent-surf-forecast"})
+    for attempt in range(1, attempts + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return response.read()
+        except urllib.error.HTTPError as err:
+            if err.code == 404:
+                return None
+            if err.code != 429 and err.code < 500:
+                raise RuntimeError(f"{err.code} from Open-Meteo: {err.read()[:300]!r}") from err
+            if attempt == attempts:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == attempts:
+                raise
+        time.sleep(15 * attempt)
+    return None
 
 
 def parse(body: bytes) -> pd.DataFrame:
