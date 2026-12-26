@@ -13,20 +13,27 @@ from surf_research.models import Climatology, LinearLag, TransferTable
 OUTER, INNER = "46087", "46267"
 
 
-def contenders() -> list:
-    return [Persistence(), Climatology(), LinearLag(OUTER, INNER), TransferTable(OUTER, INNER)]
+def contenders(offshore: tuple[str, ...]) -> list:
+    models = [Persistence(), Climatology(), LinearLag(OUTER, INNER), TransferTable(OUTER, INNER)]
+    if offshore:
+        models.append(LinearLag(OUTER, INNER, offshore=offshore, name="linear_lag_offshore"))
+    return models
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--interim", type=Path, default=Path("../data/interim/ndbc-stdmet"))
+    parser.add_argument("--offshore", type=Path, default=Path("../data/interim/open-meteo"))
     parser.add_argument("--test-start", default="2026-01-01")
     parser.add_argument("--results", type=Path, default=Path("../results"))
     args = parser.parse_args()
 
     obs = load_obs(args.interim, [OUTER, INNER])
+    points = tuple(sorted(p.stem for p in args.offshore.glob("*.csv")))
+    if points:
+        obs = obs.join(load_obs(args.offshore, list(points)), how="left")
     task = Task(target=f"{INNER}_hs_m")
-    models = contenders()
+    models = contenders(points)
     board = evaluate(models, obs, task, pd.Timestamp(args.test_start, tz="UTC"))
     write_leaderboard(board, args.results / "leaderboard.csv")
 

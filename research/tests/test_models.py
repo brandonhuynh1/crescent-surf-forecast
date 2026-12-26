@@ -62,3 +62,15 @@ def test_climatology_uses_valid_month():
     model.fit(obs, Task("in_hs_m", leads=(6,)))
     pred = model.predict(obs, idx[:1], 6)  # valid 2024-02-01 02:00
     assert pred[0] == pytest.approx(3.0)
+
+
+def test_offshore_features_help_and_do_not_leak():
+    obs = make_obs()
+    obs["off_hs_m"] = np.roll(obs["out_hs_m"].to_numpy(), -6)  # offshore leads the entrance by 6 h
+    obs["off_dir_deg"] = obs["out_mwd_deg"]
+    lead12 = Task("in_hs_m", leads=(12,))
+    with_off = LinearLag("out", "in", offshore=("off",), name="with_offshore")
+    check_no_lookahead(with_off, obs, lead12, obs.index[2000:2400], 12)
+    board = evaluate([LinearLag("out", "in"), with_off], obs, lead12, obs.index[2000])
+    rmse = board.set_index("model")["rmse"]
+    assert rmse["with_offshore"] < rmse["linear_lag"]

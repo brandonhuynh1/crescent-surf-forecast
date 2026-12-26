@@ -29,10 +29,16 @@ class Climatology:
 class LinearLag:
     """Ridge regression per lead on recent inner and outer buoy readings."""
 
-    name = "linear_lag"
-
-    def __init__(self, outer: str = "46087", inner: str = "46267", alpha: float = 1.0):
+    def __init__(
+        self,
+        outer: str = "46087",
+        inner: str = "46267",
+        alpha: float = 1.0,
+        offshore: tuple[str, ...] = (),
+        name: str = "linear_lag",
+    ):
         self.outer, self.inner, self.alpha = outer, inner, alpha
+        self.offshore, self.name = offshore, name
 
     def _features(self, obs: pd.DataFrame) -> pd.DataFrame:
         o, i = obs[f"{self.outer}_hs_m"], obs[f"{self.inner}_hs_m"]
@@ -46,11 +52,29 @@ class LinearLag:
         f["outer_dir_sin"] = np.sin(rad)
         f["outer_dir_cos"] = np.cos(rad)
         f["outer_x_cos"] = o * np.cos(rad)  # big swell from the west counts more
+        for p in self.offshore:
+            hs = obs[f"{p}_hs_m"]
+            for lag in (0, 3, 6):
+                f[f"{p}_hs_lag{lag}"] = hs.shift(lag)
+            swell = obs.get(f"{p}_swell_hs_m")
+            if swell is not None:
+                f[f"{p}_swell_hs"] = swell
+            period = obs.get(f"{p}_swell_tm_s", obs.get(f"{p}_tm_s"))
+            if period is not None:
+                f[f"{p}_period"] = period
+            direction = obs.get(f"{p}_swell_dir_deg", obs.get(f"{p}_dir_deg"))
+            if direction is not None:
+                prad = np.deg2rad(direction)
+                f[f"{p}_dir_sin"] = np.sin(prad)
+                f[f"{p}_dir_cos"] = np.cos(prad)
+                f[f"{p}_x_cos"] = hs * np.cos(prad)
         return f
 
     def fit(self, train: pd.DataFrame, task: Task) -> None:
         self.target = task.target
         x_all = self._features(train)
+        self.columns = [c for c in x_all.columns if x_all[c].notna().mean() > 0.5]
+        x_all = x_all[self.columns]
         self.coef: dict[int, tuple[pd.Series, pd.Series, np.ndarray]] = {}
         for lead in task.leads:
             y = train[task.target].shift(-lead)
@@ -66,7 +90,7 @@ class LinearLag:
 
     def predict(self, obs: pd.DataFrame, issue_times: pd.DatetimeIndex, lead: int) -> np.ndarray:
         mean, std, beta = self.coef[lead]
-        x = self._features(obs).reindex(issue_times)
+        x = self._features(obs)[self.columns].reindex(issue_times)
         z = ((x - mean) / std).to_numpy()
         z = np.column_stack([np.ones(len(z)), z])
         return np.clip(z @ beta, 0, None)
