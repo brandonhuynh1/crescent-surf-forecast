@@ -61,10 +61,13 @@ def http_fetch(url: str) -> bytes | None:
         raise
 
 
-def archive(root: Path, station: str, url: str, data: bytes) -> Path:
+def archive(
+    root: Path, station: str, url: str, data: bytes, source: str = SOURCE, name: str | None = None
+) -> Path:
     """Saves bytes unchanged and appends a manifest entry, skipping known content."""
     digest = hashlib.sha256(data).hexdigest()
-    rel = Path(SOURCE) / station / f"{digest[:12]}_{url.rsplit('/', 1)[-1]}"
+    filename = name or url.rsplit("/", 1)[-1]
+    rel = Path(source) / station / f"{digest[:12]}_{filename}"
     manifest = root / "manifest.jsonl"
     known = set()
     if manifest.exists():
