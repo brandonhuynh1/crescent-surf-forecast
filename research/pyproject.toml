@@ -3,7 +3,10 @@ name = "surf-research"
 version = "0.1.0"
 description = "Download, clean, train and evaluate Strait swell models"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "numpy>=2.5.5",
+    "pandas>=3.1.2",
+]
 
 [dependency-groups]
 dev = ["pytest", "ruff"]
