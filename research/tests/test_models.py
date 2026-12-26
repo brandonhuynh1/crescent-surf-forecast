@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from surf_research.evaluate import Task, check_no_lookahead, evaluate
-from surf_research.models import Climatology, LinearLag, TransferTable
+from surf_research.models import Climatology, GradientBoost, LinearLag, RandomForest, TransferTable
 
 TASK = Task(target="in_hs_m", leads=(1, 3))
 
@@ -74,3 +74,13 @@ def test_offshore_features_help_and_do_not_leak():
     board = evaluate([LinearLag("out", "in"), with_off], obs, lead12, obs.index[2000])
     rmse = board.set_index("model")["rmse"]
     assert rmse["with_offshore"] < rmse["linear_lag"]
+
+
+@pytest.mark.parametrize("cls", [GradientBoost, RandomForest], ids=lambda c: c.__name__)
+def test_learned_models_beat_persistence_without_leaking(cls):
+    obs = make_obs()
+    model = cls("out", "in")
+    check_no_lookahead(model, obs, TASK, obs.index[2000:2200], 3)
+    board = evaluate([cls("out", "in")], obs, TASK, obs.index[2000])
+    at3 = board[board["lead_h"] == 3].set_index("model")
+    assert at3.loc[model.name, "skill"] > 0.3

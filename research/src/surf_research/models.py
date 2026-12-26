@@ -142,3 +142,93 @@ class TransferTable:
             }
         )
         return frame.pivot(index="dir_deg", columns="period_bin", values="ratio")
+
+
+class _Learned:
+    """Shared fit/predict for scikit-learn regressors trained per lead on build_features()."""
+
+    name = "learned"
+
+    def __init__(self, outer: str = "46087", inner: str = "46267", offshore: tuple[str, ...] = ()):
+        self.outer, self.inner, self.offshore = outer, inner, offshore
+
+    def _make(self, params: dict):
+        raise NotImplementedError
+
+    def _grid(self) -> list[dict]:
+        return [{}]
+
+    def _xy(self, frame: pd.DataFrame, x_all: pd.DataFrame, lead: int):
+        y = frame[self.target].shift(-lead)
+        ok = y.notna() & frame[self.target].notna()
+        return x_all[ok], y[ok].to_numpy()
+
+    def fit(self, train: pd.DataFrame, task: Task) -> None:
+        from surf_research.features import build_features
+
+        self.target = task.target
+        x_all = build_features(train, self.outer, self.inner, self.offshore)
+        self.columns = list(x_all.columns)
+        tune_start = pd.Timestamp(f"{train.index.max().year}-01-01", tz="UTC")
+        self.models, self.chosen = {}, {}
+        for lead in task.leads:
+            x, y = self._xy(train, x_all, lead)
+            params = self._tune(x, y, tune_start)
+            self.chosen[lead] = params
+            self.models[lead] = self._make(params).fit(x, y)
+
+    def _tune(self, x: pd.DataFrame, y: np.ndarray, tune_start: pd.Timestamp) -> dict:
+        """Picks parameters on the final training year only (fit on earlier years)."""
+        grid = self._grid()
+        early = x.index < tune_start
+        if len(grid) == 1 or early.sum() < 1000 or (~early).sum() < 500:
+            return grid[0]
+        scores = []
+        for params in grid:
+            pred = self._make(params).fit(x[early], y[early]).predict(x[~early])
+            scores.append(float(np.sqrt(np.mean((pred - y[~early]) ** 2))))
+        return grid[int(np.argmin(scores))]
+
+    def predict(self, obs: pd.DataFrame, issue_times: pd.DatetimeIndex, lead: int) -> np.ndarray:
+        from surf_research.features import build_features
+
+        x_all = build_features(obs, self.outer, self.inner, self.offshore)
+        x = x_all.reindex(index=issue_times, columns=self.columns)
+        pred = self.models[lead].predict(x)
+        pred[x["inner_lag0"].isna().to_numpy()] = np.nan  # no forecast without a current reading
+        return np.clip(pred, 0, None)
+
+
+class GradientBoost(_Learned):
+    """Histogram gradient boosting (LightGBM-style), tuned on the last training year."""
+
+    def __init__(self, *args, name: str = "gradient_boost", **kwargs):
+        super().__init__(*args, **kwargs)
+        self.name = name
+
+    def _grid(self) -> list[dict]:
+        return [
+            {"max_iter": n, "max_leaf_nodes": leaves} for n in (200, 500) for leaves in (15, 31)
+        ]
+
+    def _make(self, params: dict):
+        from sklearn.ensemble import HistGradientBoostingRegressor
+
+        return HistGradientBoostingRegressor(
+            learning_rate=0.05, l2_regularization=1.0, random_state=0, **params
+        )
+
+
+class RandomForest(_Learned):
+    """Random forest baseline for the learned models."""
+
+    def __init__(self, *args, name: str = "random_forest", **kwargs):
+        super().__init__(*args, **kwargs)
+        self.name = name
+
+    def _make(self, params: dict):
+        from sklearn.ensemble import RandomForestRegressor
+
+        return RandomForestRegressor(
+            n_estimators=200, min_samples_leaf=20, max_features=0.5, n_jobs=-1, random_state=0
+        )

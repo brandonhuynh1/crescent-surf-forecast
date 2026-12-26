@@ -8,15 +8,25 @@ from pathlib import Path
 import pandas as pd
 
 from surf_research.evaluate import Persistence, Task, evaluate, load_obs, write_leaderboard
-from surf_research.models import Climatology, LinearLag, TransferTable
+from surf_research.models import (
+    Climatology,
+    GradientBoost,
+    LinearLag,
+    RandomForest,
+    TransferTable,
+)
 
 OUTER, INNER = "46087", "46267"
 
 
 def contenders(offshore: tuple[str, ...]) -> list:
     models = [Persistence(), Climatology(), LinearLag(OUTER, INNER), TransferTable(OUTER, INNER)]
+    models += [GradientBoost(OUTER, INNER), RandomForest(OUTER, INNER)]
     if offshore:
-        models.append(LinearLag(OUTER, INNER, offshore=offshore, name="linear_lag_offshore"))
+        models += [
+            LinearLag(OUTER, INNER, offshore=offshore, name="linear_lag_offshore"),
+            GradientBoost(OUTER, INNER, offshore=offshore, name="gradient_boost_offshore"),
+        ]
     return models
 
 
